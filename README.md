@@ -234,7 +234,7 @@ The project will evaluate different analytical components using appropriate metr
 ### 1. Clone the Repository
 
 ```bash
-git clone https://github.com/YOUR_USERNAME/CommerceIQ.git
+git clone https://github.com/kaifpatel123/CommerceIQ.git
 
 cd CommerceIQ
 ```
