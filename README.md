@@ -164,38 +164,89 @@ Analytics & Machine Learning
 CommerceIQ/
 │
 ├── data/
-│   ├── raw/
-│   ├── processed/
-│   └── README.md
+│   ├── raw/online_retail_II.xlsx
+│   └── processed/
+│       ├── online_retail_clean.csv
+│       └── rfm_features.csv
 │
 ├── notebooks/
-│   ├── 01_data_understanding.ipynb
-│   ├── 02_exploratory_data_analysis.ipynb
-│   ├── 03_customer_segmentation.ipynb
-│   ├── 04_market_basket_analysis.ipynb
-│   └── 05_sales_forecasting.ipynb
+│   ├── 02_data_preprocessing.ipynb
+│   ├── 03_exploratory_data_analysis.ipynb
+│   └── 06_customer_segmentation.ipynb
 │
 ├── src/
-│   ├── data/
-│   ├── features/
 │   ├── analytics/
-│   ├── models/
-│   └── evaluation/
+│   │   ├── market_basket.py
+│   │   └── rfm.py
+│   ├── database/connection.py
+│   └── data/
+│       ├── load_to_postgres.py
+│       └── validate_database.py
 │
 ├── sql/
 │   ├── schema.sql
-│   └── analytics.sql
+│   ├── validation.sql
+│   └── business_analytics.sql
 │
-├── api/
-├── frontend/
-├── dashboard/
+├── docs/database_architecture.md
+├── reports/
+│   ├── business_insights.md
+│   ├── database_validation.md
+│   └── figures/
 ├── tests/
+│   ├── test_load_to_postgres.py
+│   ├── test_market_basket.py
+│   └── test_rfm.py
 │
 ├── requirements.txt
 ├── .env.example
 ├── .gitignore
 └── README.md
 ```
+
+## Phase 4: PostgreSQL Database and ETL
+
+The Phase 4 schema, ETL, and validation have been run against the local PostgreSQL database. `sql/business_analytics.sql` includes the core business questions plus customer retention segmentation and product unit-volume queries.
+
+The database contains normalized `customers`, `countries`, `products`, `invoices`, and `invoice_items` tables. The ETL preserves missing customer IDs, repeated transaction rows, row-level source timestamps, and source descriptions. See [docs/database_architecture.md](docs/database_architecture.md) for the ER diagram and data-preservation decisions.
+
+After PostgreSQL is installed and running:
+
+```powershell
+Copy-Item .env.example .env
+# Edit .env and set the local DB_PASSWORD.
+createdb -U postgres commerceiq
+psql -U postgres -d commerceiq -v ON_ERROR_STOP=1 -f sql/schema.sql
+python -m src.data.load_to_postgres
+python -m src.data.validate_database
+psql -U postgres -d commerceiq -v ON_ERROR_STOP=1 -f sql/validation.sql
+psql -U postgres -d commerceiq -v ON_ERROR_STOP=1 -f sql/business_analytics.sql
+python -m unittest discover -s tests -v
+```
+
+`.env` is ignored by Git; do not commit database credentials. The validation script records observed values in `reports/database_validation.md` and does not report success until it has compared against PostgreSQL.
+
+## Phase 6, Task 01: RFM Feature Engineering
+
+Create one row per identified customer with Recency, Frequency, and Monetary features:
+
+```powershell
+python -m src.analytics.rfm
+```
+
+The command writes `data/processed/rfm_features.csv` using **December 10, 2011** as the default reference date. Override it with `--reference-date YYYY-MM-DD` when needed. `recency` is the number of days since the last purchase, `frequency` is the number of distinct invoices, and `monetary` is the sum of recorded transaction revenue. Rows without a customer ID are excluded.
+
+The K-means notebook is [notebooks/06_customer_segmentation.ipynb](notebooks/06_customer_segmentation.ipynb). Its K=3 profiles are summarized in [reports/business_insights.md](reports/business_insights.md). K=3 is a provisional business choice; K=2 achieved the higher silhouette score.
+
+## Phase 7, Task 01: Transaction-Product Extraction
+
+Extract the PostgreSQL invoice-item rows for the market basket workflow:
+
+```powershell
+python -m src.analytics.market_basket
+```
+
+The command writes `data/processed/market_basket_transactions.csv`. It retains one row per source invoice-item row, the invoice number as `transaction_id`, the stock code, both canonical and source descriptions, quantity, revenue, source row number, and source timestamp. No product filters or basket-level deduplication are applied during extraction; those decisions belong to the basket-preparation step. Override the output with `--output path\to\file.csv`.
 
 ---
 
@@ -204,9 +255,9 @@ CommerceIQ/
 - [x] Phase 1: Business Understanding and Project Architecture
 - [ ] Phase 2: Data Acquisition and Preprocessing
 - [ ] Phase 3: Exploratory Data Analysis
-- [ ] Phase 4: PostgreSQL Database Design
-- [ ] Phase 5: SQL Business Analytics
-- [ ] Phase 6: Customer Segmentation using K-means
+- [x] Phase 4: PostgreSQL Database Design and ETL
+- [x] Phase 5: SQL Business Analytics
+- [ ] Phase 6: Customer Segmentation using K-means (RFM engineering and exploratory K-means analysis complete; model selection remains provisional)
 - [ ] Phase 7: Market Basket Analysis using Apriori
 - [ ] Phase 8: Revenue and Demand Forecasting
 - [ ] Phase 9: Power BI Dashboard Development
